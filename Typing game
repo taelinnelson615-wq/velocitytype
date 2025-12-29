@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>VelocityType 2.0</title>
+<style>
+body{margin:0;padding:0;font-family:Arial;background:#111;color:white;}
+#lobbyContainer,#raceUI,#postRaceSummary,#leaderboardContainer,#seasonRewards,#statsDashboard,#trackEditor,#chatContainer,#questsContainer{width:90%;margin:20px auto;text-align:center;}
+h1,h2{margin:10px 0;}
+#playerList{border:2px solid #444;padding:10px;border-radius:8px;max-height:200px;overflow-y:auto;margin-bottom:10px;}
+.player{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #333;align-items:center;}
+.username{font-weight:bold;}
+.team{color:#0ff;font-weight:bold;}
+.rank{font-weight:bold;}
+.badge{margin-left:5px;color:#ff0;}
+#yourInfo,#eventInfo{margin-top:10px;font-size:16px;}
+#countdown{font-size:100px;margin:20px 0;text-align:center;}
+@keyframes pulse{0%{transform:scale(1);opacity:0.8}50%{transform:scale(1.3);opacity:1}100%{transform:scale(1);opacity:0.8}}
+.countdown-number{color:#0ff;text-shadow:0 0 20px #0ff,0 0 40px #0ff;animation:pulse 0.8s ease-in-out infinite;}
+.go{color:#ff0;text-shadow:0 0 20px #ff0,0 0 40px #ff0;animation:pulse 0.5s ease-in-out infinite;transform:scale(1.5);}
+#topBar{display:flex;justify-content:space-around;font-size:18px;padding:5px;background:#222;color:white;}
+#trackContainer{position:relative;margin-top:10px;border:2px solid #444;}
+#raceCanvas{background:#111;width:100%;height:400px;}
+#nitroOverlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;}
+#postRaceSummary{display:none;margin-top:20px;border:2px solid #444;padding:10px;border-radius:8px;background:#222;}
+#leaderboardContainer{border:2px solid #444;padding:10px;border-radius:8px;background:#222;}
+.leaderboard-entry{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #333;transition:0.3s;}
+.leaderboard-entry.top{color:gold;transform:scale(1.1);}
+#seasonRewards{display:none;border:2px solid #444;padding:10px;border-radius:8px;background:#222;}
+#statsDashboard{display:none;border:2px solid #444;padding:10px;border-radius:8px;background:#222;margin-top:10px;}
+#trackEditor{display:none;border:2px solid #444;padding:10px;border-radius:8px;background:#222;margin-top:10px;}
+#chatContainer{display:none;border:2px solid #444;padding:10px;border-radius:8px;background:#222;margin-top:10px;}
+#questsContainer{display:none;border:2px solid #444;padding:10px;border-radius:8px;background:#222;margin-top:10px;}
+</style>
+</head>
+<body>
+
+<!-- Pre-Race Lobby -->
+<div id="lobbyContainer">
+<h1>Upcoming Race Lobby</h1>
+<div id="countdown">Loading...</div>
+<div id="playerList"></div>
+<div id="yourInfo"></div>
+<div id="eventInfo"></div>
+<button onclick="showTrackEditor()">Track Editor</button>
+<button onclick="showChat()">Chat</button>
+<button onclick="showStats()">Stats Dashboard</button>
+<button onclick="showQuests()">Daily Quests</button>
+</div>
+
+<!-- Leaderboard -->
+<div id="leaderboardContainer">
+<h2>Top Players This Season</h2>
+<div id="leaderboard"></div>
+</div>
+
+<!-- Race UI -->
+<div id="raceUI">
+<div id="topBar">
+<span id="racePosition">Position: 1/6</span>
+<span id="wpmDisplay">WPM: 0</span>
+<span id="comboDisplay">Combo: 0</span>
+<span id="teamDisplay">Team: None</span>
+</div>
+<div id="trackContainer">
+<canvas id="raceCanvas" width="1200" height="400"></canvas>
+<div id="nitroOverlay"></div>
+</div>
+</div>
+
+<!-- Post-Race Summary -->
+<div id="postRaceSummary">
+<h2>Race Summary</h2>
+<p id="summaryPosition"></p>
+<p id="summaryWPM"></p>
+<p id="summaryAccuracy"></p>
+<p id="summaryCombo"></p>
+<p id="summaryRank"></p>
+<p id="summaryXP"></p>
+<p id="summaryRewards"></p>
+<button onclick="playReplay()">View Replay</button>
+</div>
+
+<!-- Season Rewards Panel -->
+<div id="seasonRewards">
+<h2>Season Rewards</h2>
+<div id="rewardList"></div>
+</div>
+
+<!-- Stats Dashboard -->
+<div id="statsDashboard">
+<h2>Player Stats</h2>
+<div id="statsContent"></div>
+</div>
+
+<!-- Track Editor -->
+<div id="trackEditor">
+<h2>Track Editor (Placeholder)</h2>
+<p>Drag and drop blocks to design your track!</p>
+</div>
+
+<!-- Chat -->
+<div id="chatContainer">
+<h2>Friends & Messaging</h2>
+<div id="chatMessages" style="height:100px;overflow-y:auto;border:1px solid #333;padding:5px;margin-bottom:5px;"></div>
+<input type="text" id="chatInput" placeholder="Type message..." style="width:80%;">
+<button onclick="sendChat()">Send</button>
+</div>
+
+<!-- Quests -->
+<div id="questsContainer">
+<h2>Daily & Weekly Quests</h2>
+<ul>
+<li>Win 1 Race Today</li>
+<li>Complete 3 Combo Streaks</li>
+<li>Race 5 Times This Week</li>
+</ul>
+</div>
+
+<script>
+// -------- CONFIG ----------
+const countdownTime = 5;
+const racePlayers=[
+{id:'Player1',skin:'#0ff',team:'Blue',x:50,y:50,wpm:0,combo:0,nitro:false,finished:false,seasonPoints:0,racesThisSeason:12,rewards:[]},
+{id:'Player2',skin:'#f0f',team:'Red',x:50,y:100,wpm:0,combo:0,nitro:false,finished:false,seasonPoints:0,racesThisSeason:15,rewards:[]},
+{id:'You',skin:'#ff0',team:'Yellow',x:50,y:150,wpm:0,combo:0,nitro:false,finished:false,seasonPoints:0,racesThisSeason:10,rewards:[]}
+];
+let raceStarted=false;
+let replayData=[];
+let chatHistory=[];
+
+// Teams (for ranking)
+const teams={
+'Blue':{points:0},
+'Red':{points:0},
+'Yellow':{points:0}
+};
+
+// Global leaderboard placeholder
+let leaderboardData=[...racePlayers.map(p=>({id:p.id,points:p.seasonPoints,races:p.racesThisSeason,team:p.team}))];
+
+// ---------- DOM ----------
+const countdownDiv=document.getElementById('countdown');
+const playerListDiv=document.getElementById('playerList');
+const yourInfoDiv=document.getElementById('yourInfo');
+const eventInfoDiv=document.getElementById('eventInfo');
+const wpmDisplay=document.getElementById('wpmDisplay');
+const comboDisplay=document.getElementById('comboDisplay');
+const teamDisplay=document.getElementById('teamDisplay');
+const racePosition=document.getElementById('racePosition');
+const canvas=document.getElementById('raceCanvas');
+const ctx=canvas.getContext('2d');
+const postRaceSummary=document.getElementById('postRaceSummary');
+const leaderboardDiv=document.getElementById('leaderboard');
+const seasonRewardsDiv=document.getElementById('seasonRewards');
+const rewardListDiv=document.getElementById('rewardList');
+const statsDashboard=document.getElementById('statsDashboard');
+const statsContent=document.getElementById('statsContent');
+const trackEditor=document.getElementById('trackEditor');
+const chatContainer=document.getElementById('chatContainer');
+const chatMessages=document.getElementById('chatMessages');
+const chatInput=document.getElementById('chatInput');
+const questsContainer=document.getElementById('questsContainer');
+
+// ---------- RANK HELPER ----------
+function getRank(wpm){if(wpm>=140)return"Pro";if(wpm>=120)return"Master";if(wpm>=100)return"Diamond";if(wpm>=80)return"Platinum";if(wpm>=60)return"Gold";if(wpm>=40)return"Silver";return"Bronze";}
+
+// ---------- LOBBY ----------
+function updateLobby(){
+playerListDiv.innerHTML='';
+racePlayers.forEach(p=>{
+const div=document.createElement('div'); div.className='player';
+div.innerHTML=`<span class="username">${p.id}</span><span class="rank">${getRank(p.wpm)}</span><span class="team">${p.team}</span><span class="badge">VIP</span>`;
+playerListDiv.appendChild(div);
+});
+yourInfoDiv.innerText=`You: ${racePlayers[2].id} - ${getRank(racePlayers[2].wpm)} - Team: ${racePlayers[2].team} (VIP)`;
+eventInfoDiv.innerText='Daily Streak: 3 - Goal: Win 1 Race - Event: Sandoval Championship';
+updateLeaderboard();
+}
+
+// ---------- LEADERBOARD ----------
+function updateLeaderboard(){
+leaderboardData.sort((a,b)=>b.points - a.points);
+leaderboardDiv.innerHTML='';
+leaderboardData.forEach((p,i)=>{
+const div=document.createElement('div'); div.className='leaderboard-entry'+(i<3?' top':'');
+div.innerHTML=`<span>#${i+1} ${p.id} (${p.team})</span><span>Points: ${p.points} | Races: ${p.races}</span>`;
+leaderboardDiv.appendChild(div);
+});
+}
+
+// ---------- COUNTDOWN ----------
+function startCountdown(sec){
+let time=sec;
+const interval=setInterval(()=>{
+if(time>0){countdownDiv.innerHTML=`<span class="countdown-number">${time}</span>`;time--;}
+else{countdownDiv.innerHTML=`<span class="go">GO!</span>`;raceStarted=true;clearInterval(interval);runRace();}
+},1000);
+}
+
+// ---------- RACE ----------
+function runRace(){
+let frames=0;
+function raceLoop(){
+if(frames>500){showPostRace();return;}
+racePlayers.forEach(p=>{
+if(!p.finished){
+p.wpm=Math.floor(Math.random()*100+40);
+p.combo=Math.floor(Math.random()*20);
+p.nitro=(Math.random()>0.7);
+p.x+=p.nitro?5:2; if(p.x>canvas.width-50)p.finished=true;
+}
+});
+replayData.push(JSON.parse(JSON.stringify(racePlayers)));
+drawRace();
+updateRaceUI();
+frames++;
+requestAnimationFrame(raceLoop);
+}
+raceLoop();
+}
+
+function drawRace(){
+ctx.clearRect(0,0,canvas.width,canvas.height);
+ctx.fillStyle='#111';ctx.fillRect(0,0,canvas.width,canvas.height);
+ctx.fillStyle='#222';
+for(let i=0;i<canvas.height;i+=40)ctx.fillRect(0,i,canvas.width,20);
+racePlayers.forEach(p=>{
+ctx.fillStyle=p.skin;
+ctx.fillRect(p.x,p.y,40,20);
+if(p.nitro){ctx.fillStyle='orange';ctx.fillRect(p.x,p.y-5,40,5);}
+if(p.combo>10){ctx.strokeStyle='yellow';ctx.lineWidth=3;ctx.strokeRect(p.x-2,p.y-2,44,24);}
+});
+}
+
+function updateRaceUI(){
+const you=racePlayers[2];
+wpmDisplay.innerText=`WPM: ${you.wpm}`;
+comboDisplay.innerText=`Combo: ${you.combo}`;
+teamDisplay.innerText=`Team: ${you.team}`;
+const pos=racePlayers.filter(p=>p.x>you.x).length+1;
+racePosition.innerText=`Position: ${pos}/${racePlayers.length}`;
+}
+
+// ---------- POST-RACE ----------
+function showPostRace(){
+postRaceSummary.style.display='block';
+const you=racePlayers[2];
+const sorted=racePlayers.slice().sort((a,b)=>b.x-a.x);
+sorted.forEach((p,i)=>{ 
+const basePoints=i===0?100:i===1?80:i===2?60:40;
+p.seasonPoints += basePoints + Math.floor(p.wpm/2);
+p.racesThisSeason += 1;
+teams[p.team].points += basePoints + Math.floor(p.wpm/2);
+});
+document.getElementById('summaryPosition').innerText=`Position: ${sorted.indexOf(you)+1}`;
+document.getElementById('summaryWPM').innerText=`Avg WPM: ${you.wpm}`;
+document.getElementById('summaryAccuracy').innerText=`Accuracy: ${Math.floor(Math.random()*10+90)}%`;
+document.getElementById('summaryCombo').innerText=`Max Combo: ${you.combo}`;
+document.getElementById('summaryRank').innerText=`New Rank: ${getRank(you.wpm)}`;
+document.getElementById('summaryXP').innerText=`XP Earned: ${you.wpm*10}`;
+document.getElementById('summaryRewards').innerText=`Rewards: VIP Bonus, Battle Pass XP, Seasonal Skin`;
+leaderboardData = racePlayers.map(p=>({id:p.id,points:p.seasonPoints,races:p.racesThisSeason,team:p.team}));
+updateLeaderboard();
+}
+
+// ---------- SEASON REWARDS ----------
+function giveSeasonRewards(){
+const sorted = [...racePlayers].sort((a,b)=>b.seasonPoints - a.seasonPoints);
+rewardListDiv.innerHTML='';
+sorted.forEach((p,i)=>{
+  let rewards = [];
+  if(i<10) rewards.push(`Cash: $${1000 - i*50}`);
+  if(i===2) rewards.push("Exclusive Car");
+  if(i===1) rewards.push("Exclusive Car","Next Season Battle Pass");
+  if(i===0) rewards.push("Limited Time Card","Next Season Battle Pass","Cash Bonus $2000");
+  p.rewards = rewards;
+  const div = document.createElement('div');
+  div.innerHTML=`#${i+1} ${p.id}: ${rewards.join(', ')}`;
+  rewardListDiv.appendChild(div);
+});
+seasonRewardsDiv.style.display='block';
+}
+
+// ---------- REPLAY ----------
+function playReplay(){
+let i=0;
+function step(){
+if(i>=replayData.length)return;
+const frame=replayData[i];
+ctx.clearRect(0,0,canvas.width,canvas.height);
+ctx.fillStyle='#111';ctx.fillRect(0,0,canvas.width,canvas.height);
+ctx.fillStyle='#222';for(let j=0;j<canvas.height;j+=40)ctx.fillRect(0,j,canvas.width,20);
+frame.forEach(p=>{
+ctx.fillStyle=p.skin; ctx.fillRect(p.x,p.y,40,20);
+if(p.nitro){ctx.fillStyle='orange';ctx.fillRect(p.x,p.y-5,40,5);}
+});
+i++;
+requestAnimationFrame(step);
+}
+step();
+}
+
+// ---------- STATS DASHBOARD ----------
+function showStats(){
+statsDashboard.style.display='block';
+let content='';
+racePlayers.forEach(p=>{
+content+=`<p>${p.id}: Races ${p.racesThisSeason}, Season Points ${p.seasonPoints}, Rank ${getRank(p.wpm)}</p>`;
+});
+statsContent.innerHTML=content;
+}
+
+// ---------- TRACK EDITOR ----------
+function showTrackEditor(){trackEditor.style.display='block';}
+
+// ---------- CHAT ----------
+function showChat(){chatContainer.style.display='block';}
+function sendChat(){
+const msg=chatInput.value.trim();
+if(msg!==''){chatHistory.push(`You: ${msg}`);const div=document.createElement('div');div.innerText=`You: ${msg}`;chatMessages.appendChild(div);chatInput.value='';chatMessages.scrollTop=chatMessages.scrollHeight;}
+}
+
+// ---------- QUESTS ----------
+function showQuests(){questsContainer.style.display='block';}
+
+// ---------- INIT ----------
+updateLobby();
+startCountdown(countdownTime);
+setTimeout(()=>{giveSeasonRewards();}, 8000); // Trigger rewards after demo race
+</script>
+</body>
+</html>
